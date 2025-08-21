@@ -4,6 +4,7 @@ import streamlit as st
 import pandas as pd
 import joblib
 import matplotlib.pyplot as plt
+import plotly.graph_objects as go
 
 matplotlib.rcParams['font.family'] = 'AppleGothic'  # MacならAppleGothic
 matplotlib.rcParams['axes.unicode_minus'] = False   # 負の値のマイナスも正しく表示
@@ -12,7 +13,7 @@ st.set_page_config(layout="wide")
 st.title("雑草刈り予測アプリ（モデル読み込み版）")
 
 # --- モデルロード（Pipelineで学習・保存したファイル名に合わせる） ---
-MODEL = "dt_model_full.joblib"  # ← train_model_full.py で作ったファイル名に合わせること
+MODEL = "dt_model_full_v2.joblib"  # ← train_model_full.py で作ったファイル名に合わせること
 try:
     pipeline = joblib.load(MODEL)
 except FileNotFoundError:
@@ -34,7 +35,7 @@ if uploaded:
         st.stop()
 
     st.subheader("データプレビュー")
-    st.dataframe(df.head())
+    st.dataframe(df.head(30))
 
     # 必要列チェック
     missing = [c for c in features if c not in df.columns]
@@ -77,3 +78,40 @@ if uploaded:
     ax.legend()
     fig.autofmt_xdate()
     st.pyplot(fig)
+    fig = go.Figure()
+
+
+
+    # 累積GDDの折れ線
+    fig.add_trace(go.Scatter(
+        x=df["date"], y=df["gdd_cum"],
+        mode="lines+markers",
+        name="累積GDD",
+        line=dict(color="blue")
+    ))
+
+    # 刈り取り推奨の点
+    cut_idx = df[df["pred_cut"] == 1]
+    if not cut_idx.empty:
+        fig.add_trace(go.Scatter(
+            x=cut_idx["date"], y=cut_idx["gdd_cum"],
+            mode="markers",
+            name="モデル予測: 刈り取り",
+            marker=dict(color="red", size=10, symbol="circle")
+        ))
+
+    # 水平線（最大値の80%）
+    fig.add_hline(
+        y=df["gdd_cum"].max()*0.8,
+        line_dash="dash", line_color="gray", opacity=0.5
+    )
+
+    # レイアウト調整
+    fig.update_layout(
+        title="累積GDDと刈り取り予測",
+        xaxis_title="日付",
+        yaxis_title="累積GDD",
+        hovermode="x unified"
+    )
+
+    st.plotly_chart(fig, use_container_width=True)
